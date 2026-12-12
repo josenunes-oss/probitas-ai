@@ -747,29 +747,49 @@ def resumo_modo(x):
     )
 
 
+def abrir_completo(m):
+    st.session_state["ver"] = m
+    st.session_state["vista"] = "completo"
+    st.session_state["modo_ver"] = m
+
+
 atuais = {m: x for m, x in resultados.items() if x["pergunta"] == pergunta.strip()} or resultados
-if len(atuais) >= 2:
+ordem = [m for m in MODOS if m in atuais]
+r = None
+if len(ordem) >= 2:
     st.write("")
     st.divider()
-    st.html('<p class="pb-eyebrow">Comparação lado a lado</p>'
+    st.html('<p class="pb-eyebrow">Pareceres gerados</p>'
             '<h1 class="pb-h1" style="font-size:40px">Mesma consulta, modos diferentes</h1>'
-            f'<p class="pb-muted" style="max-width:860px">{esc(next(iter(atuais.values()))["pergunta"])}</p>')
-    ordem = [m for m in MODOS if m in atuais]
-    for coluna, m in zip(st.columns(len(ordem), gap="medium"), ordem):
-        with coluna:
-            st.html(resumo_modo(atuais[m]))
-            with st.container(height=560, key=f"papel-cmp-{m}"):
-                st.markdown(atuais[m]["final"])
-            if st.button("Ver detalhes deste parecer", key=f"ver-{m}", use_container_width=True):
-                st.session_state["ver"] = m
-                st.rerun()
-
-ver = st.session_state.get("ver")
-if ver not in atuais:
-    ver = next(reversed(atuais), None) if atuais else None
-r = atuais.get(ver) if ver else None
-if r and len(atuais) >= 2 and st.session_state.get("ver") == "comparar":
-    r = None  # na comparação, os detalhes abrem pelo botão de cada coluna
+            f'<p class="pb-muted" style="max-width:860px">{esc(atuais[ordem[0]]["pergunta"])}</p>')
+    escolha_vista, escolha_modo = st.columns([1, 1.4], gap="medium")
+    vista = escolha_vista.segmented_control(
+        "Como ver",
+        options=["lado", "completo"],
+        format_func=lambda v: {"lado": "Lado a lado", "completo": "Completo (parecer, minuta e abas)"}[v],
+        default="completo" if st.session_state.get("ver") in ordem else "lado",
+        key="vista",
+    ) or "lado"
+    if vista == "lado":
+        for coluna, m in zip(st.columns(len(ordem), gap="medium"), ordem):
+            with coluna:
+                st.html(resumo_modo(atuais[m]))
+                with st.container(height=560, key=f"papel-cmp-{m}"):
+                    st.markdown(atuais[m]["final"])
+                st.button("Abrir completo", key=f"ver-{m}", use_container_width=True,
+                          on_click=abrir_completo, args=(m,))
+    else:
+        padrao = st.session_state.get("ver") if st.session_state.get("ver") in ordem else ordem[-1]
+        modo_ver = escolha_modo.segmented_control(
+            "Parecer do modo",
+            options=ordem,
+            format_func=lambda m: MODOS[m],
+            default=padrao,
+            key="modo_ver",
+        ) or padrao
+        r = atuais[modo_ver]
+elif ordem:
+    r = atuais[ordem[0]]
 
 if r:
     st.write("")
