@@ -20,6 +20,7 @@ load_dotenv(find_dotenv())
 import ferramentas
 import guardrails
 import decisao as camada
+import processo as raio
 import kag
 from agentes import MODOS, montar_equipe
 
@@ -190,6 +191,26 @@ button[data-testid^="stBaseButton-secondary"]:hover { border-color: #C9A24A; col
 [class*="st-key-papel-cmp"] { background: #F3EBDD !important; border-radius: 14px !important; padding: 20px 22px !important; }
 [class*="st-key-papel-cmp"] p, [class*="st-key-papel-cmp"] li { font-size: 14px !important; line-height: 1.6 !important; }
 .st-key-todos button { border-color: #C9A24A !important; color: #E3C77A !important; }
+/* Raio-X do processo */
+.pb-proc { background: #141210; border: 1px solid #5C4A1E; border-radius: 16px; padding: 22px 24px; margin: 8px 0 14px; }
+.pb-proc-topo { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+.pb-proc-num { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 30px; color: #F3EBDD; font-weight: 600; line-height: 1.1; margin: 4px 0 0; }
+.pb-proc-partes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+.pb-proc-partes div { background: #0E0E0E; border: 1px solid #2A261D; border-radius: 10px; padding: 10px; }
+.pb-proc-partes b { display: block; font-family: ui-monospace, Consolas, monospace; font-size: 15px; color: #E3C77A; letter-spacing: .04em; }
+.pb-proc-partes small { display: block; font-size: 11px; color: #A69F92; text-transform: uppercase; letter-spacing: .08em; margin: 4px 0 2px; }
+.pb-proc-partes span { font-size: 12px; color: #D9D1C2; line-height: 1.35; }
+.pb-proc-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 22px; border-top: 1px solid #2A261D; padding-top: 14px; }
+.pb-proc-grade small { display: block; font-size: 12px; color: #A69F92; margin-bottom: 3px; }
+.pb-proc-grade strong { font-size: 15px; color: #F3EBDD; font-weight: 600; line-height: 1.4; }
+.pb-proc-grade .largo { grid-column: 1 / -1; }
+.pb-linha { list-style: none; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid #2A261D; }
+.pb-linha li { display: grid; grid-template-columns: 92px 14px 1fr; gap: 8px; align-items: start; font-size: 13px; color: #D9D1C2; padding-bottom: 8px; }
+.pb-linha li em { font-style: normal; color: #A69F92; font-variant-numeric: tabular-nums; }
+.pb-linha li i { width: 9px; height: 9px; border-radius: 999px; background: #C9A24A; margin-top: 4px; }
+.pb-linha li:not(:first-child) i { background: #3A3427; }
+.pb-proc-fonte { margin: 10px 0 0; font-size: 12px; color: #8C857A; }
+@media (max-width: 760px) { .pb-proc-partes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pb-proc-grade { grid-template-columns: 1fr; } }
 /* Camada de decisão (System One) */
 .pb-dec { background: #141210; border: 1px solid #2A261D; border-radius: 16px; padding: 22px 24px; margin: 4px 0 14px; }
 .pb-dec-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -401,6 +422,54 @@ def html_comparacao(itens):
     return resumo + f'<div class="pb-comp">{"".join(cartoes)}</div>'
 
 
+@st.cache_data(ttl=1800, show_spinner="Consultando o DataJud (CNJ)…")
+def raio_x_numeros(numeros):
+    return raio.raio_x(" ".join(numeros))
+
+
+def html_processo(p):
+    """Painel visual do número CNJ decodificado e dos metadados públicos do DataJud."""
+    d = p["datajud"]
+    partes = "".join(f"<div><b>{esc(v)}</b><small>{esc(rot)}</small><span>{esc(desc)}</span></div>"
+                     for rot, v, desc in p["partes"])
+    chips = [p["segmento"], p["tribunal"]]
+    corpo = ""
+    if d.get("erro"):
+        corpo = (f'<div class="pb-aviso alerta" role="status"><div><strong>DataJud</strong>'
+                 f'<span>{esc(d["erro"])}</span></div></div>')
+    else:
+        graus = {"G1": "1º grau", "G2": "2º grau", "JE": "Juizado Especial", "TR": "Turma Recursal",
+                 "SUP": "Tribunal Superior"}
+        chips += [graus.get(d["grau"], d["grau"]), d["sistema"], d["formato"]]
+        assuntos = "".join(f"<b>{esc(a)}</b>" for a in d["assuntos"][:6])
+        movimentos = "".join(f"<li><em>{esc(data)}</em><i></i><span>{esc(nome)}</span></li>"
+                             for data, nome in d["movimentos"])
+        corpo = (
+            '<div class="pb-proc-grade">'
+            f'<div class="largo"><small>Onde está sendo julgado</small><strong>{esc(d["orgao"] or "—")}</strong></div>'
+            f'<div><small>Classe processual</small><strong>{esc(d["classe"] or "—")}</strong></div>'
+            f'<div><small>Instâncias encontradas</small><strong>'
+            f'{esc(", ".join(graus.get(g, g) for g in d["graus_encontrados"]) or "—")}</strong></div>'
+            f'<div><small>Ajuizamento</small><strong>{esc(d["ajuizamento"] or "—")}</strong></div>'
+            f'<div><small>Última atualização no DataJud</small><strong>{esc(d["atualizado"] or "—")}</strong></div>'
+            + (f'<div class="largo"><small>Assuntos</small><div class="pb-leis" style="margin-top:4px">{assuntos}</div></div>'
+               if assuntos else "")
+            + "</div>"
+            + (f'<p class="pb-dec-sub" style="margin-top:14px">Últimas movimentações · {d["total_movimentos"]} no total</p>'
+               f'<ul class="pb-linha">{movimentos}</ul>' if movimentos else "")
+        )
+    return (
+        '<div class="pb-proc">'
+        '<div class="pb-proc-topo"><div><small class="pb-eyebrow">Raio-X do processo</small>'
+        f'<p class="pb-proc-num">{esc(p["formatado"])}</p></div>'
+        f'<div class="pb-dec-meta">{"".join(f"<span>{esc(c)}</span>" for c in chips if c)}</div></div>'
+        f'<div class="pb-proc-partes" aria-label="Estrutura do número CNJ">{partes}</div>'
+        + corpo
+        + '<p class="pb-proc-fonte">Estrutura: Resolução CNJ 65/2008 · Dados: API pública DataJud (CNJ), só metadados '
+          'de processos públicos; nomes das partes e processos sigilosos não aparecem.</p></div>'
+    )
+
+
 def criar_llm(modelo_ia):
     try:
         from crewai import LLM
@@ -527,6 +596,11 @@ with esquerda:
         chave = f"exbloq-{i}" if i >= 3 else f"exemplo-{i}"
         with coluna.container(key=chave):
             st.button(rotulo, on_click=definir_exemplo, args=(texto,), use_container_width=True)
+
+    numeros = tuple(raio.encontrar(pergunta))
+    processos = raio_x_numeros(numeros) if numeros else []
+    for proc in processos:
+        st.html(html_processo(proc))
 
     disponiveis = camada.disponibilidade()
     provedor = st.segmented_control(
@@ -678,7 +752,8 @@ def executar(modos):
         inicio = datetime.now()
         try:
             equipe, _ = montar_equipe(pergunta.strip(), modelo.strip(), temperatura, ao_concluir_tarefa, modo=modo,
-                                      decisao=decisao_entrada)
+                                      decisao=decisao_entrada,
+                                      contexto_processo=raio.resumo_para_agentes(processos) if processos else "")
             resultado = equipe.kickoff()
             saidas = [t.raw for t in resultado.tasks_output]
             PASTA_PARECERES.mkdir(exist_ok=True)
@@ -690,6 +765,7 @@ def executar(modos):
                 "modelo": modelo.strip(),
                 "modo": modo,
                 "camada": decisao_entrada,
+                "processos": processos,
                 "artigos_grafo": len(set(kag.CONSULTADOS)),
                 "final": resultado.raw,
                 "fundamentacao": saidas[0] if len(saidas) > 0 else "",
@@ -849,7 +925,7 @@ if r:
 
     topo_papel = (f'<div class="pb-papel-topo"><span>{{rotulo}}</span>'
                   f'<img src="{imagem_base64("probitas-icone-p.png")}" alt=""></div>')
-    abas = st.tabs(["Parecer final", "Decisão", "Fundamentação", "Minuta", "Guardrails", "Fontes"])
+    abas = st.tabs(["Parecer final", "Decisão", "Processo", "Fundamentação", "Minuta", "Guardrails", "Fontes"])
     with abas[0]:
         papel, lateral = st.columns([1.75, 1], gap="large")
         with papel.container(key="papel-final"):
@@ -872,16 +948,22 @@ if r:
         else:
             st.info("A camada de decisão não respondeu nesta consulta; seguiu só com os guardrails E1 a E3.")
     with abas[2]:
+        if r.get("processos"):
+            for proc in r["processos"]:
+                st.html(html_processo(proc))
+        else:
+            st.info("Nenhum número de processo (padrão CNJ) na consulta.")
+    with abas[3]:
         with st.container(key="papel-fundamentacao"):
             st.html(topo_papel.format(rotulo="Fundamentação · Agente Consultor"))
             st.markdown(r["fundamentacao"])
-    with abas[3]:
+    with abas[4]:
         with st.container(key="papel-minuta"):
             st.html(topo_papel.format(rotulo="Minuta · Agente Documentador"))
             st.markdown(r["minuta"])
-    with abas[4]:
-        st.html(tabela_guardrails(r["registro"]))
     with abas[5]:
+        st.html(tabela_guardrails(r["registro"]))
+    with abas[6]:
         if r["fontes"]:
             st.html("".join(cartao_fonte(f) for f in r["fontes"]))
         else:

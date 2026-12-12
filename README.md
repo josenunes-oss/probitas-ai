@@ -36,6 +36,10 @@ Antes dos agentes, a consulta passa por perguntas fechadas (fraude, fora do tema
 
 Quando Jev ou Laya sinalizam fraude ou fora do tema, o LLM confere antes de bloquear. A área escolhida indica ao modo KAG por quais leis começar. O botão "Comparar decisões" mostra os três lado a lado; "Comparar os três modos" gera o parecer com LLM, RAG e KAG para a mesma consulta.
 
+## Raio-X do processo
+
+Quando a consulta traz um número no padrão CNJ (NNNNNNN-DD.AAAA.J.TR.OOOO), o app decodifica a estrutura (segmento da Justiça, tribunal, ano e unidade de origem, com o dígito verificador conferido) e busca na API pública DataJud do CNJ o órgão julgador, a classe, os assuntos, as instâncias e as últimas movimentações (`processo.py`). Esses dados também vão como contexto para os agentes. Só aparecem metadados de processos públicos; a chave pública do DataJud pode ser trocada pelo CNJ (variável `DATAJUD_API_KEY`).
+
 ## Guardrails (15)
 
 - **Entrada (E1 a E6):** dados pessoais (só registra), manipulação, tamanho, fraude, fora do tema, urgência

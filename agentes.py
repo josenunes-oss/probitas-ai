@@ -51,8 +51,10 @@ def guardrail_fundamentacao_kag(saida):
     return kag.conferir_citacoes(resultado)
 
 
-def montar_equipe(pergunta, modelo, temperatura=0.1, ao_concluir_tarefa=None, modo="rag", decisao=None):
+def montar_equipe(pergunta, modelo, temperatura=0.1, ao_concluir_tarefa=None, modo="rag", decisao=None,
+                  contexto_processo=""):
     pergunta = pergunta.replace("{", "(").replace("}", ")")
+    contexto_processo = (contexto_processo or "").replace("{", "(").replace("}", ")")
     hoje = date.today().strftime("%d/%m/%Y")
     llm = LLM(model=modelo, temperature=temperatura)
     usar_kag = modo == "kag"
@@ -108,6 +110,9 @@ def montar_equipe(pergunta, modelo, temperatura=0.1, ao_concluir_tarefa=None, mo
     fundamentacao = Task(
         description=(
             f"Consulta: {pergunta}\n\n"
+            + (f"Dados públicos do processo (DataJud/CNJ):\n{contexto_processo}\n"
+               "Use esses dados (órgão julgador, classe, fase) para contextualizar a análise.\n\n"
+               if contexto_processo else "")
             + (f"Camada de decisão ({decisao['nome']}): área provável {decisao['area_nome']}"
                + (f"; comece pelas leis {', '.join(decisao['leis'])}" if decisao.get("leis") and usar_kag else "")
                + ". Confirme ou corrija essa indicação.\n\n" if decisao else "")
