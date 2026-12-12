@@ -443,6 +443,15 @@ if enviar:
             st.error(f"Não foi possível carregar o modelo: {erro}")
 
     permitida, motivo, urgencia = guardrails.verificar_entrada(pergunta, llm)
+    falha_ia = next((x["mensagem"] for x in guardrails.REGISTRO if x["codigo"].startswith("E4")), "")
+    if "401" in falha_ia or "invalid_api_key" in falha_ia or "api key" in falha_ia.lower():
+        andamento.html(html_andamento(["erro", "espera", "espera", "espera", "espera"],
+                                      {0: "Chave da OpenAI recusada"}, "Interrompido"))
+        with area_avisos:
+            aviso("erro", "Chave da OpenAI inválida",
+                  "A OpenAI recusou a chave configurada (erro 401). Confira o OPENAI_API_KEY no arquivo .env "
+                  "ou nos secrets do Streamlit Cloud: a chave começa com sk-.")
+        st.stop()
     if not permitida:
         andamento.html(html_andamento(["erro", "espera", "espera", "espera", "espera"],
                                       {0: "Consulta bloqueada"}, "Bloqueada"))
@@ -514,7 +523,10 @@ if enviar:
         estados = [("erro" if e == "ativo" else e) for e in estados]
         andamento.html(html_andamento(estados, rotulo="Interrompido"))
         with area_avisos:
-            aviso("erro", "A análise não foi concluída", str(erro))
+            texto_erro = str(erro)
+            if "invalid_api_key" in texto_erro or "401" in texto_erro:
+                texto_erro = "A OpenAI recusou a chave configurada (erro 401). Confira o OPENAI_API_KEY."
+            aviso("erro", "A análise não foi concluída", texto_erro)
             st.html(tabela_guardrails(guardrails.REGISTRO))
     if st.session_state.get("resultado"):
         st.rerun()
