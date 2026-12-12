@@ -26,6 +26,16 @@ Na tela de consulta há uma chave para escolher o modo (o padrão vem da variáv
 
 Leis já mapeadas: Constituição, CLT, Código Civil, CPC, CDC, Código Penal, CPP, Lei do Inquilinato, Lei do FGTS, Lei do Aviso Prévio, LGPD e ECA. Outras leis do Planalto entram no grafo pelo link oficial.
 
+## Camada de decisão: LLM, Jev e Laya
+
+Antes dos agentes, a consulta passa por perguntas fechadas (fraude, fora do tema, urgência de 0 a 3 e área do Direito), respondidas com probabilidade e sem gerar texto (`decisao.py`). Três provedores podem responder:
+
+- **LLM** (gpt-4o-mini): pede um JSON ao modelo dos agentes.
+- **Jev** (TypeSafe AI): modelo System One pela API de decisões da OpenRouter. Precisa de `OPENROUTER_API_KEY`.
+- **Laya** (Convai Innovations): pesos abertos rodando no próprio computador (`pip install laya`; não roda no Streamlit Cloud gratuito).
+
+Quando Jev ou Laya sinalizam fraude ou fora do tema, o LLM confere antes de bloquear. A área escolhida indica ao modo KAG por quais leis começar. O botão "Comparar decisões" mostra os três lado a lado; "Comparar os três modos" gera o parecer com LLM, RAG e KAG para a mesma consulta.
+
 ## Guardrails (15)
 
 - **Entrada (E1 a E6):** dados pessoais (só registra), manipulação, tamanho, fraude, fora do tema, urgência

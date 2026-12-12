@@ -51,7 +51,7 @@ def guardrail_fundamentacao_kag(saida):
     return kag.conferir_citacoes(resultado)
 
 
-def montar_equipe(pergunta, modelo, temperatura=0.1, ao_concluir_tarefa=None, modo="rag"):
+def montar_equipe(pergunta, modelo, temperatura=0.1, ao_concluir_tarefa=None, modo="rag", decisao=None):
     pergunta = pergunta.replace("{", "(").replace("}", ")")
     hoje = date.today().strftime("%d/%m/%Y")
     llm = LLM(model=modelo, temperature=temperatura)
@@ -108,7 +108,10 @@ def montar_equipe(pergunta, modelo, temperatura=0.1, ao_concluir_tarefa=None, mo
     fundamentacao = Task(
         description=(
             f"Consulta: {pergunta}\n\n"
-            "1. Identifique a área do Direito e as leis aplicáveis.\n"
+            + (f"Camada de decisão ({decisao['nome']}): área provável {decisao['area_nome']}"
+               + (f"; comece pelas leis {', '.join(decisao['leis'])}" if decisao.get("leis") and usar_kag else "")
+               + ". Confirme ou corrija essa indicação.\n\n" if decisao else "")
+            + "1. Identifique a área do Direito e as leis aplicáveis.\n"
             + ("2. Use o grafo de leis (explorar_lei e consultar_artigos) para achar e conferir os artigos; "
                "siga as ligações entre eles.\n" if usar_kag else
                "2. Responda com base no seu conhecimento (sem pesquisa) e marque os artigos como não conferidos.\n"

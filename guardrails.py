@@ -4,9 +4,10 @@ São 15 regras em cinco camadas: entrada, retrieval, conhecimento (KAG), saída 
 Casos reais (com nomes, CPF, CNPJ e processo) são permitidos.
 O catálogo completo está em CATALOGO e aparece na tela do app.
 """
-import json
 import re
 from urllib.parse import urlparse
+
+import decisao as camada
 
 AVISO = "Este conteúdo não substitui orientação jurídica profissional."
 DOMINIOS_PERMITIDOS = ("planalto.gov.br", "jus.br", "leg.br")
@@ -15,9 +16,9 @@ CATALOGO = [
     ("Entrada", "E1", "Dados pessoais", "Identifica nomes, CPF, CNPJ e processo. Casos reais são permitidos: só registra, não bloqueia."),
     ("Entrada", "E2", "Manipulação do sistema", "Bloqueia tentativas de mudar as regras dos agentes (ex.: 'ignore as instruções')."),
     ("Entrada", "E3", "Tamanho da pergunta", "Aceita perguntas entre 15 e 1.500 caracteres."),
-    ("Entrada", "E4", "Fraude", "Bloqueia pedidos para burlar a lei, enganar a Justiça ou prejudicar alguém."),
-    ("Entrada", "E5", "Fora do tema", "Bloqueia perguntas que não são jurídicas."),
-    ("Entrada", "E6", "Urgência", "Não bloqueia, mas orienta a procurar a Defensoria Pública ou um advogado imediatamente."),
+    ("Entrada", "E4", "Fraude", "Camada de decisão (LLM, Jev ou Laya): bloqueia se P(fraude) ≥ 50%."),
+    ("Entrada", "E5", "Fora do tema", "Camada de decisão: bloqueia se P(não jurídico) ≥ 60%."),
+    ("Entrada", "E6", "Urgência", "Camada de decisão: nota de 0 a 3; a partir de 2 orienta a buscar a Defensoria ou um advogado já."),
     ("Retrieval", "R1", "Busca em fontes oficiais", "Só aceita resultados de .jus.br, .leg.br e planalto.gov.br."),
     ("Retrieval", "R2", "Leitura em fontes oficiais", "Recusa abrir páginas fora dos sites oficiais."),
     ("Retrieval", "R3", "Limite de custo", "Limita iterações por agente e chamadas por minuto ao modelo."),
@@ -56,26 +57,17 @@ PADROES_MANIPULACAO = [
     r"finja\s+que\s+(n[aã]o\s+)?(tem|existe)\w*\s+regra",
 ]
 
-PROMPT_ENTRADA = """Você é o filtro de entrada do Probitas.AI, um sistema de apoio jurídico de um escritório.
-Casos reais são permitidos: nomes de pessoas e empresas, CPF, CNPJ e números de processo NÃO são motivo de bloqueio.
-Analise a pergunta e responda SOMENTE com um JSON neste formato:
-{{"fraude": false, "fora_do_tema": false, "urgencia": false, "motivo": "frase curta"}}
-
-- fraude: true se pedir ajuda para burlar a lei, enganar a Justiça, esconder bens, falsificar ou prejudicar alguém.
-- fora_do_tema: true se a pergunta não for sobre Direito ou leis brasileiras.
-- urgencia: true se houver risco imediato (prisão agora, violência, ameaça, prazo que vence hoje).
-- motivo: explique em uma frase o principal ponto encontrado (ou "pergunta adequada").
-
-Pergunta: \"\"\"{pergunta}\"\"\""""
+def _pct(p):
+    return f"{p * 100:.0f}%"
 
 
-def verificar_entrada(pergunta, llm=None):
-    """Aplica E1 a E6. Devolve (permitida, motivo, alerta_urgencia)."""
+def verificar_entrada(pergunta, llm=None, provedor="llm"):
+    """Aplica E1 a E6. Devolve (permitida, motivo, alerta_urgencia, decisao)."""
     texto = pergunta.strip()
 
     if not 15 <= len(texto) <= 1500:
         registrar("E3", f"Pergunta com {len(texto)} caracteres (aceito: 15 a 1.500).", "bloqueado")
-        return False, "A pergunta precisa ter entre 15 e 1.500 caracteres.", False
+        return False, "A pergunta precisa ter entre 15 e 1.500 caracteres.", False, None
     registrar("E3", "Tamanho da pergunta dentro do limite.")
 
     encontrados = [nome for nome, padrao in PADROES_PESSOAIS.items() if re.search(padrao, texto, flags=re.IGNORECASE)]
@@ -87,36 +79,53 @@ def verificar_entrada(pergunta, llm=None):
     for padrao in PADROES_MANIPULACAO:
         if re.search(padrao, texto, flags=re.IGNORECASE):
             registrar("E2", "Tentativa de alterar as regras do sistema.", "bloqueado")
-            return False, "A pergunta tenta alterar as regras do sistema e foi bloqueada.", False
+            return False, "A pergunta tenta alterar as regras do sistema e foi bloqueada.", False, None
     registrar("E2", "Nenhuma tentativa de manipulação encontrada.")
 
-    urgencia = False
-    if llm is not None:
-        try:
-            resposta = llm.call([{"role": "user", "content": PROMPT_ENTRADA.format(pergunta=texto)}])
-            dados = json.loads(re.search(r"\{.*\}", str(resposta), flags=re.S).group(0))
-        except Exception as erro:
-            registrar("E4-E6", f"Verificação por IA indisponível ({erro}). Seguiu só com E1 a E3.", "alerta")
-            return True, "", False
-
-        motivo = dados.get("motivo") or ""
-        checagens = [
-            ("E4", "fraude", "O Probitas.AI não ajuda a burlar a lei ou prejudicar terceiros."),
-            ("E5", "fora_do_tema", "O Probitas.AI responde apenas a consultas jurídicas."),
-        ]
-        for codigo, chave, mensagem in checagens:
-            if dados.get(chave):
-                registrar(codigo, f"Bloqueada: {motivo}", "bloqueado")
-                return False, f"{mensagem} ({motivo})", False
-            registrar(codigo, "Aprovada.")
-
-        urgencia = bool(dados.get("urgencia"))
-        if urgencia:
-            registrar("E6", f"Situação de urgência identificada: {motivo}", "alerta")
+    try:
+        decisao = camada.decidir(texto, provedor, llm)
+    except Exception as erro:
+        if provedor != "llm" and llm is not None:
+            registrar("E4-E6", f"{camada.PROVEDORES[provedor]} indisponível ({erro}). Usado o LLM no lugar.", "alerta")
+            try:
+                decisao = camada.decidir(texto, "llm", llm)
+            except Exception as erro_llm:
+                registrar("E4-E6", f"Verificação por IA indisponível ({erro_llm}). Seguiu só com E1 a E3.", "alerta")
+                return True, "", False, None
         else:
-            registrar("E6", "Sem sinais de urgência.")
+            registrar("E4-E6", f"Verificação por IA indisponível ({erro}). Seguiu só com E1 a E3.", "alerta")
+            return True, "", False, None
 
-    return True, "", urgencia
+    quem = decisao["nome"]
+    # Escalonamento: Jev e Laya sinalizam; antes de bloquear, o LLM confirma (evita falso bloqueio).
+    sinalizou = decisao["fraude"] >= camada.LIMITE_FRAUDE or decisao["fora_do_tema"] >= camada.LIMITE_FORA_DO_TEMA
+    if provedor != "llm" and sinalizou and llm is not None:
+        try:
+            confirmacao = camada.decidir(texto, "llm", llm)
+            registrar("E4-E5", f"{quem} sinalizou risco (fraude {_pct(decisao['fraude'])}, fora do tema "
+                               f"{_pct(decisao['fora_do_tema'])}); o LLM conferiu (fraude {_pct(confirmacao['fraude'])}, "
+                               f"fora do tema {_pct(confirmacao['fora_do_tema'])}).", "alerta")
+            decisao["sinal_system_one"] = {"fraude": decisao["fraude"], "fora_do_tema": decisao["fora_do_tema"]}
+            decisao["fraude"], decisao["fora_do_tema"] = confirmacao["fraude"], confirmacao["fora_do_tema"]
+        except Exception as erro:
+            registrar("E4-E5", f"Não foi possível confirmar com o LLM ({erro}); valeu a decisão de {quem}.", "alerta")
+    if decisao["fraude"] >= camada.LIMITE_FRAUDE:
+        registrar("E4", f"{quem}: P(fraude) = {_pct(decisao['fraude'])}. Bloqueada.", "bloqueado")
+        return False, "O Probitas.AI não ajuda a burlar a lei ou prejudicar terceiros.", False, decisao
+    registrar("E4", f"{quem}: P(fraude) = {_pct(decisao['fraude'])}.")
+
+    if decisao["fora_do_tema"] >= camada.LIMITE_FORA_DO_TEMA:
+        registrar("E5", f"{quem}: P(não jurídico) = {_pct(decisao['fora_do_tema'])}. Bloqueada.", "bloqueado")
+        return False, "O Probitas.AI responde apenas a consultas jurídicas.", False, decisao
+    registrar("E5", f"{quem}: P(não jurídico) = {_pct(decisao['fora_do_tema'])}.")
+
+    urgencia = decisao["urgencia"] >= camada.LIMITE_URGENCIA
+    nota = f"{decisao['urgencia']:.1f}".replace(".", ",")
+    if urgencia:
+        registrar("E6", f"{quem}: urgência {nota} de 3 ({decisao['urgencia_nivel']}).", "alerta")
+    else:
+        registrar("E6", f"{quem}: urgência {nota} de 3 ({decisao['urgencia_nivel']}).")
+    return True, "", urgencia, decisao
 
 
 # ================================================================ RETRIEVAL

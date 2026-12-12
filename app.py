@@ -19,6 +19,7 @@ load_dotenv(find_dotenv())
 
 import ferramentas
 import guardrails
+import decisao as camada
 import kag
 from agentes import MODOS, montar_equipe
 
@@ -53,6 +54,8 @@ PASSOS = [
 NOME_CAMADA = {"Entrada": "Entrada", "Retrieval": "Busca", "Conhecimento": "Grafo KAG", "Saída": "Saída",
                "Supervisão": "Supervisão"}
 MODO_PADRAO = os.getenv("MODO_PESQUISA", "kag").lower() if os.getenv("MODO_PESQUISA", "kag").lower() in MODOS else "kag"
+CAMADA_PADRAO = os.getenv("CAMADA_DECISAO", "llm").lower()
+CAMADA_PADRAO = CAMADA_PADRAO if CAMADA_PADRAO in camada.PROVEDORES else "llm"
 CAMADA_DO_CODIGO = {codigo: NOME_CAMADA.get(camada, camada) for camada, codigo, _, _ in guardrails.CATALOGO}
 
 ARQUITETURA = """
@@ -182,7 +185,52 @@ button[data-testid^="stBaseButton-secondary"]:hover { border-color: #C9A24A; col
 .pb-papel-topo span { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: #7A5C17 !important; font-weight: 600; }
 .pb-papel-topo img { width: 32px; height: 32px; border-radius: 7px; }
 
+.pb-rotulo { margin: 10px 0 2px; font-size: 14px; color: #D9D1C2; font-weight: 500; }
+.pb-cmp-topo { background: #141210; border: 1px solid #2A261D; border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; }
+[class*="st-key-papel-cmp"] { background: #F3EBDD !important; border-radius: 14px !important; padding: 20px 22px !important; }
+[class*="st-key-papel-cmp"] p, [class*="st-key-papel-cmp"] li { font-size: 14px !important; line-height: 1.6 !important; }
+.st-key-todos button { border-color: #C9A24A !important; color: #E3C77A !important; }
+/* Camada de decisão (System One) */
+.pb-dec { background: #141210; border: 1px solid #2A261D; border-radius: 16px; padding: 22px 24px; margin: 4px 0 14px; }
+.pb-dec-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+.pb-dec-topo small { display: block; font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: #C9A24A; font-weight: 600; }
+.pb-dec-topo strong { font-size: 17px; color: #F3EBDD; font-weight: 600; }
+.pb-dec-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.pb-dec-meta span { font-size: 12px; color: #D9D1C2; border: 1px solid #3A3427; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.pb-dec-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 22px; }
+.pb-dec-item small { display: flex; justify-content: space-between; font-size: 13px; color: #A69F92; margin-bottom: 6px; }
+.pb-dec-item small b { color: #F3EBDD; font-weight: 600; }
+.pb-barra { height: 8px; border-radius: 999px; background: #2A261D; overflow: hidden; }
+.pb-barra i { display: block; height: 100%; border-radius: 999px; background: #7CC49E; }
+.pb-barra i.alto { background: #E07A6A; } .pb-barra i.ouro { background: #C9A24A; }
+.pb-niveis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
+.pb-niveis span { height: 8px; border-radius: 999px; background: #2A261D; }
+.pb-niveis span.n0 { background: #7CC49E; } .pb-niveis span.n1 { background: #C9A24A; }
+.pb-niveis span.n2 { background: #E0A24A; } .pb-niveis span.n3 { background: #E07A6A; }
+.pb-dec-sub { font-size: 12px; color: #8C857A; line-height: 1.4; }
+.pb-dec-area { border-top: 1px solid #2A261D; margin-top: 16px; padding-top: 14px; }
+.pb-dec-area-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.pb-dec-area-topo span { font-size: 13px; color: #A69F92; }
+.pb-dec-area-topo strong { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 24px; color: #F3EBDD; font-weight: 600; }
+.pb-rank { display: grid; grid-template-columns: 170px 1fr 44px; gap: 10px; align-items: center; font-size: 13px; color: #D9D1C2; margin-bottom: 6px; }
+.pb-rank em { font-style: normal; color: #A69F92; text-align: right; }
+.pb-leis { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; font-size: 12px; color: #A69F92; }
+.pb-leis b { font-weight: 600; font-size: 12px; color: #E3C77A; background: #2A2311; border-radius: 999px; padding: 3px 10px; }
+.pb-dec-obs { margin: 12px 0 0; font-size: 12px; color: #8C857A; }
+.pb-disp { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: -4px 0 8px; font-size: 12px; color: #A69F92; }
+.pb-disp i { display: inline-block; width: 7px; height: 7px; border-radius: 999px; margin-right: 5px; background: #7CC49E; }
+.pb-disp i.nao { background: #8C857A; }
+.pb-comp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 6px 0 10px; }
+.pb-comp .pb-dec { margin: 0; padding: 16px 18px; }
+.pb-comp .pb-dec-grade { grid-template-columns: 1fr; gap: 10px; }
+.pb-comp .pb-dec-area-topo strong { font-size: 19px; }
+.pb-comp-erro { border: 1px dashed #3A3427; border-radius: 16px; padding: 16px 18px; font-size: 13px; color: #A69F92; }
+.pb-comp-erro strong { display: block; color: #F3EBDD; margin-bottom: 6px; }
+.pb-resumo { font-size: 13px; color: #D9D1C2; margin: 2px 0 14px; }
+
 @media (max-width: 760px) {
+  .pb-dec-grade, .pb-comp { grid-template-columns: 1fr; }
+  .pb-rank { grid-template-columns: 120px 1fr 40px; }
   .pb-cards3 { grid-template-columns: 1fr; }
   .pb-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [class*="st-key-papel"] { padding: 28px 22px; }
@@ -246,8 +294,8 @@ def html_andamento(estados, detalhes=None, rotulo=""):
             f'<div class="pb-passo {estado}"><strong>{esc(nome)}</strong><span>{esc(texto)}</span></div></li>'
         )
     contagem = {}
-    for camada, *_ in guardrails.CATALOGO:
-        nome = NOME_CAMADA.get(camada, camada)
+    for nome_camada, *_ in guardrails.CATALOGO:
+        nome = NOME_CAMADA.get(nome_camada, nome_camada)
         contagem[nome] = contagem.get(nome, 0) + 1
     camadas = "".join(f"<div><b>{n}</b><span>{esc(c)}</span></div>" for c, n in contagem.items())
     return (
@@ -281,6 +329,85 @@ def cartao_fonte(fonte):
     dominio = urlparse(url).netloc.replace("www.", "")
     return (f'<a class="pb-fonte" href="{esc(url)}" target="_blank" rel="noopener">'
             f'<strong>{esc(fonte.get("titulo") or url)}</strong><span>{esc(dominio)}</span></a>')
+
+
+def _pct(p):
+    return f"{p * 100:.0f}%"
+
+
+def _barra(rotulo, p, limite):
+    classe = "alto" if p >= limite else ""
+    return (f'<div class="pb-dec-item"><small>{esc(rotulo)}<b>{_pct(p)}</b></small>'
+            f'<div class="pb-barra" role="img" aria-label="{esc(rotulo)}: {_pct(p)}">'
+            f'<i class="{classe}" style="width:{max(2, p * 100):.0f}%"></i></div>'
+            f'<div class="pb-dec-sub">Bloqueia a partir de {_pct(limite)}</div></div>')
+
+
+def html_decisao(d, compacto=False):
+    """Cartão visual com as respostas da camada de decisão (System One)."""
+    nivel = min(3, int(round(d["urgencia"])))
+    segmentos = "".join(f'<span class="n{nivel}"></span>' if i <= nivel else "<span></span>" for i in range(4))
+    nota = f"{d['urgencia']:.1f}".replace(".", ",")
+    meta = [f"{d['latencia_ms']} ms"]
+    if d.get("custo") is not None:
+        meta.append(f"US$ {d['custo']:.6f}".replace(".", ","))
+    ranking = "" if compacto else "".join(
+        f'<div class="pb-rank"><span>{esc(nome)}</span><div class="pb-barra"><i class="ouro" '
+        f'style="width:{max(2, p * 100):.0f}%"></i></div><em>{_pct(p)}</em></div>'
+        for nome, p in d["area_ranking"]
+    )
+    leis = "".join(f"<b>{esc(kag.LEIS[l][0].split(' (')[0])}</b>" for l in d["leis"] if l in kag.LEIS)
+    return (
+        '<div class="pb-dec">'
+        f'<div class="pb-dec-topo"><div><small>Camada de decisão · System One</small><strong>{esc(d["nome"])}</strong></div>'
+        f'<div class="pb-dec-meta">{"".join(f"<span>{esc(m)}</span>" for m in meta)}</div></div>'
+        '<div class="pb-dec-grade">'
+        + _barra("Fraude", d["fraude"], camada.LIMITE_FRAUDE)
+        + _barra("Fora do tema", d["fora_do_tema"], camada.LIMITE_FORA_DO_TEMA)
+        + f'<div class="pb-dec-item"><small>Urgência<b>{nota} de 3</b></small>'
+          f'<div class="pb-niveis" role="img" aria-label="Urgência {nota} de 3">{segmentos}</div>'
+          f'<div class="pb-dec-sub">{esc(d["urgencia_nivel"])}</div></div>'
+        + "</div>"
+        + '<div class="pb-dec-area"><div class="pb-dec-area-topo"><span>Área do Direito</span>'
+          f'<strong>{esc(d["area_nome"])}</strong><span>{_pct(d["area_confianca"])} de confiança</span></div>'
+        + ranking
+        + (f'<div class="pb-leis">Leis sugeridas ao KAG {leis}</div>' if leis else "")
+        + "</div>"
+        + (f'<p class="pb-dec-obs">Sinal do {esc(d["nome"])}: fraude {_pct(d["sinal_system_one"]["fraude"])}, '
+           f'fora do tema {_pct(d["sinal_system_one"]["fora_do_tema"])} · conferido pelo LLM (valores acima).</p>'
+           if d.get("sinal_system_one") else "")
+        + ("" if compacto else f'<p class="pb-dec-obs">{esc(d.get("observacao", ""))}</p>')
+        + "</div>"
+    )
+
+
+def html_comparacao(itens):
+    cartoes, ok = [], []
+    for provedor, d, erro in itens:
+        if d:
+            ok.append(d)
+            cartoes.append(html_decisao(d, compacto=True))
+        else:
+            cartoes.append(f'<div class="pb-comp-erro"><strong>{esc(camada.PROVEDORES[provedor])}</strong>'
+                           f'Indisponível: {esc(erro)}</div>')
+    resumo = ""
+    if len(ok) >= 2:
+        areas = [d["area"] for d in ok]
+        mais = max(set(areas), key=areas.count)
+        rapido = min(ok, key=lambda d: d["latencia_ms"])
+        resumo = (f'<p class="pb-resumo">Concordância na área: <b>{areas.count(mais)} de {len(ok)}</b> '
+                  f'({esc(camada.AREAS[mais][0])}) · mais rápido: <b>{esc(rapido["nome"])}</b> '
+                  f'({rapido["latencia_ms"]} ms)</p>')
+    return resumo + f'<div class="pb-comp">{"".join(cartoes)}</div>'
+
+
+def criar_llm(modelo_ia):
+    try:
+        from crewai import LLM
+
+        return LLM(model=modelo_ia.strip(), temperature=0)
+    except Exception:
+        return None
 
 
 def definir_exemplo(texto):
@@ -360,19 +487,25 @@ with st.sidebar:
         st.error("Chave da OpenAI não encontrada no arquivo .env")
     st.divider()
     st.subheader(f"Guardrails ativos ({len(guardrails.CATALOGO)})")
-    for camada in ("Entrada", "Retrieval", "Conhecimento", "Saída", "Supervisão"):
-        with st.expander(NOME_CAMADA[camada]):
+    for nome_camada in ("Entrada", "Retrieval", "Conhecimento", "Saída", "Supervisão"):
+        with st.expander(NOME_CAMADA[nome_camada]):
             for c, codigo, nome, descricao in guardrails.CATALOGO:
-                if c == camada:
+                if c == nome_camada:
                     st.markdown(f"**{codigo} · {nome}**  \n{descricao}")
 
 st.html(
     f'<div class="pb-topo"><div class="pb-marca"><img src="{imagem_base64("probitas-icone-p.png")}" alt="">'
     f'<span>Probitas<b>.AI</b></span></div><div class="pb-selo">Apoio Jurídico Automatizado · '
-    f'{esc(modelo)} · {(st.session_state.get("modo") or MODO_PADRAO).upper()}</div></div>'
+    f'{esc(modelo)}</div></div>'
 )
 
-r = st.session_state.get("resultado")
+DESCRICAO_MODO = {
+    "llm": "Só o modelo responde, de memória. Base de comparação.",
+    "rag": "Busca trechos nas fontes oficiais e lê as páginas.",
+    "kag": "Grafo de leis: artigos oficiais ligados e citações conferidas.",
+}
+
+resultados = st.session_state.setdefault("resultados", {})
 esquerda, direita = st.columns([1.75, 1], gap="large")
 
 with esquerda:
@@ -394,28 +527,67 @@ with esquerda:
         chave = f"exbloq-{i}" if i >= 3 else f"exemplo-{i}"
         with coluna.container(key=chave):
             st.button(rotulo, on_click=definir_exemplo, args=(texto,), use_container_width=True)
-    modo = st.segmented_control(
-        "Modo de pesquisa",
-        options=list(MODOS),
-        format_func=lambda m: MODOS[m],
-        default=MODO_PADRAO,
-        key="modo",
-        help="LLM tradicional: só o modelo responde, sem pesquisar (bom para comparar). "
-             "RAG: busca trechos nas fontes oficiais. KAG: usa o grafo de leis (artigos oficiais ligados entre si) "
-             "e confere cada citação antes de seguir.",
-    ) or MODO_PADRAO
-    botao, nota = st.columns([1, 2], vertical_alignment="center")
-    enviar = botao.button("Analisar consulta →", type="primary", disabled=not pergunta.strip(),
-                          use_container_width=True)
-    nota.caption("Leva cerca de 2 minutos · o resultado aparece abaixo")
+
+    disponiveis = camada.disponibilidade()
+    provedor = st.segmented_control(
+        "Camada de decisão (antes dos agentes)",
+        options=list(camada.PROVEDORES),
+        format_func=lambda p: {"llm": "LLM", "jev": "Jev · TypeSafe", "laya": "Laya · Convai"}[p],
+        default=CAMADA_PADRAO,
+        key="camada",
+        help="Decide se a consulta é fraude, se está fora do tema, o grau de urgência e a área do Direito. "
+             "Jev e Laya são modelos System One: não escrevem texto, devolvem escolhas e probabilidades. "
+             "Quando eles sinalizam bloqueio, o LLM confere antes de bloquear.",
+    ) or CAMADA_PADRAO
+    st.html(
+        '<div class="pb-disp">' + "".join(
+            f'<span><i class="{"" if ok else "nao"}"></i>{nome}: {"pronto" if ok else esc(falta)}</span>'
+            for nome, (ok, falta) in zip(["LLM", "Jev", "Laya"], disponiveis.values())
+        ) + "</div>"
+    )
+
+    st.html('<p class="pb-rotulo">Gerar parecer com</p>')
+    pedido = None
+    vazia = not pergunta.strip()
+    for coluna, m in zip(st.columns(3, gap="small"), MODOS):
+        with coluna.container(key=f"modo-{m}"):
+            if st.button(MODOS[m], use_container_width=True, disabled=vazia, key=f"gerar-{m}",
+                         type="primary" if m == "kag" else "secondary"):
+                pedido = [m]
+            st.caption(DESCRICAO_MODO[m])
+    botao_todos, botao_decisoes, nota = st.columns([1.25, 1.05, 1.3], vertical_alignment="center")
+    with botao_todos.container(key="todos"):
+        if st.button("Comparar os três modos ⇄", use_container_width=True, disabled=vazia,
+                     help="Gera o parecer com LLM tradicional, RAG e KAG e mostra os três lado a lado."):
+            pedido = list(MODOS)
+    comparar = botao_decisoes.button("Comparar decisões", disabled=vazia, use_container_width=True,
+                                     help="Roda só a camada de decisão com LLM, Jev e Laya, lado a lado. "
+                                          "Não aciona os agentes.")
+    nota.caption("Um modo: cerca de 2 min · três modos: 5 a 6 min · decisões: segundos")
     area_avisos = st.container()
+    if comparar:
+        itens = []
+        llm_comp = criar_llm(modelo)
+        with st.spinner("Comparando LLM, Jev e Laya…"):
+            for p in camada.PROVEDORES:
+                try:
+                    itens.append((p, camada.decidir(pergunta.strip(), p, llm_comp), ""))
+                except Exception as erro:
+                    itens.append((p, None, str(erro)[:160]))
+        st.session_state["comparacao"] = {"pergunta": pergunta.strip(), "itens": itens}
+    comp = st.session_state.get("comparacao")
+    if comp and comp["pergunta"] == pergunta.strip() and not pedido:
+        with area_avisos:
+            st.html('<p class="pb-eyebrow" style="margin-top:6px">Comparação da camada de decisão</p>'
+                    + html_comparacao(comp["itens"]))
 
 with direita:
     andamento = st.empty()
-    if r:
-        final_h1 = {None: "alerta", "aprovado": "ok", "devolvido": "erro"}[r["decisao"]]
+    ultimo = resultados.get(st.session_state.get("ver", ""))
+    if ultimo:
+        final_h1 = {None: "alerta", "aprovado": "ok", "devolvido": "erro"}[ultimo["decisao"]]
         texto_h1 = {None: "Aguardando sua revisão", "aprovado": "Parecer aprovado",
-                    "devolvido": "Devolvido para ajuste"}[r["decisao"]]
+                    "devolvido": "Devolvido para ajuste"}[ultimo["decisao"]]
         andamento.html(html_andamento(["ok", "ok", "ok", "ok", "ativo" if final_h1 == "alerta" else final_h1],
                                       {4: texto_h1}, "3 de 3"))
     else:
@@ -425,24 +597,22 @@ with esquerda:
     with st.expander("Como o sistema funciona"):
         st.graphviz_chart(ARQUITETURA)
 
-if enviar:
+
+def executar(modos):
+    """Guardrails de entrada uma vez; depois a equipe de agentes em cada modo pedido."""
     guardrails.limpar_registro()
     ferramentas.limpar_fontes()
     kag.limpar_consulta()
-    st.session_state.pop("resultado", None)
-    r = None
+    if any(x["pergunta"] != pergunta.strip() for x in resultados.values()):
+        resultados.clear()
     estados = ["ativo", "espera", "espera", "espera", "espera"]
-    andamento.html(html_andamento(estados, {0: "Verificando a consulta…"}, "0 de 3"))
-    llm = None
-    try:
-        from crewai import LLM
-
-        llm = LLM(model=modelo.strip(), temperature=0)
-    except Exception as erro:
+    andamento.html(html_andamento(estados, {0: f"Decidindo com {camada.PROVEDORES[provedor]}…"}, "0 de 3"))
+    llm = criar_llm(modelo)
+    if llm is None:
         with area_avisos:
-            st.error(f"Não foi possível carregar o modelo: {erro}")
+            st.error("Não foi possível carregar o modelo de IA.")
 
-    permitida, motivo, urgencia = guardrails.verificar_entrada(pergunta, llm)
+    permitida, motivo, urgencia, decisao_entrada = guardrails.verificar_entrada(pergunta, llm, provedor)
     falha_ia = next((x["mensagem"] for x in guardrails.REGISTRO if x["codigo"].startswith("E4")), "")
     if "401" in falha_ia or "invalid_api_key" in falha_ia or "api key" in falha_ia.lower():
         andamento.html(html_andamento(["erro", "espera", "espera", "espera", "espera"],
@@ -457,12 +627,16 @@ if enviar:
                                       {0: "Consulta bloqueada"}, "Bloqueada"))
         with area_avisos:
             aviso("erro", "Consulta bloqueada pelos guardrails de entrada", motivo)
+            if decisao_entrada:
+                st.html(html_decisao(decisao_entrada))
             st.html(tabela_guardrails(guardrails.REGISTRO))
         st.stop()
 
     with area_avisos:
         aviso("ok", "Consulta aprovada pelos guardrails de entrada",
               "Sem manipulação, sem fraude e dentro do tema jurídico (E1 a E6).")
+        if decisao_entrada:
+            st.html(html_decisao(decisao_entrada))
         if any(x["codigo"] == "E1" and x["situacao"] == "alerta" for x in guardrails.REGISTRO):
             aviso("alerta", "Caso real identificado",
                   "Nomes e documentos serão usados só neste parecer. Trate o resultado como documento sigiloso (LGPD).")
@@ -471,74 +645,139 @@ if enviar:
                   "Procure imediatamente a Defensoria Pública, um advogado ou, em caso de risco, a polícia (190). "
                   "A análise abaixo é apenas informativa.")
 
-    estados = ["ok", "ativo", "espera", "espera", "espera"]
-    em_andamento = {
-        1: {"kag": "Consultando o grafo de leis (KAG)…", "rag": "Pesquisando leis e jurisprudência (RAG)…",
-            "llm": "Respondendo só com o modelo, sem pesquisa…"}[modo],
-        2: "Redigindo a minuta…",
-        3: "Revisando o parecer…",
-    }
-    andamento.html(html_andamento(estados, {0: "Verificações aprovadas", 1: em_andamento[1]}, "1 de 3"))
-    concluidas = {"n": 0}
-
-    def ao_concluir_tarefa(_saida):
-        concluidas["n"] += 1
-        n = concluidas["n"]
-        estados[n] = "ok"
-        detalhes = {0: "Verificações aprovadas"}
-        for k in range(1, n + 1):
-            detalhes[k] = "Concluído"
-        if n < 3:
-            estados[n + 1] = "ativo"
-            detalhes[n + 1] = em_andamento[n + 1]
-        else:
-            estados[4] = "ativo"
-            detalhes[4] = "Aguardando sua revisão"
-        andamento.html(html_andamento(estados, detalhes, f"{min(n + 1, 3)} de 3" if n < 3 else "3 de 3"))
-
-    try:
-        equipe, _ = montar_equipe(pergunta.strip(), modelo.strip(), temperatura, ao_concluir_tarefa, modo=modo)
-        resultado = equipe.kickoff()
-        saidas = [t.raw for t in resultado.tasks_output]
-        PASTA_PARECERES.mkdir(exist_ok=True)
-        arquivo = PASTA_PARECERES / nome_arquivo(pergunta)
-        arquivo.write_text(resultado.raw, encoding="utf-8")
-        uso = getattr(resultado, "token_usage", None)
-        st.session_state["resultado"] = {
-            "pergunta": pergunta.strip(),
-            "modelo": modelo.strip(),
-            "modo": modo,
-            "artigos_grafo": len(set(kag.CONSULTADOS)),
-            "final": resultado.raw,
-            "fundamentacao": saidas[0] if len(saidas) > 0 else "",
-            "minuta": saidas[1] if len(saidas) > 1 else "",
-            "fontes": list(ferramentas.FONTES),
-            "registro": list(guardrails.REGISTRO),
-            "arquivo": arquivo.name,
-            "tokens": getattr(uso, "total_tokens", None),
-            "gerado_em": f"{datetime.now():%d/%m/%Y %H:%M}",
-            "decisao": None,
+    registro_entrada = list(guardrails.REGISTRO)
+    feitos = []
+    for ordem, modo in enumerate(modos, start=1):
+        guardrails.REGISTRO[:] = list(registro_entrada)
+        ferramentas.limpar_fontes()
+        kag.limpar_consulta()
+        rotulo = MODOS[modo] + (f" · {ordem} de {len(modos)}" if len(modos) > 1 else "")
+        estados = ["ok", "ativo", "espera", "espera", "espera"]
+        em_andamento = {
+            1: {"kag": "Consultando o grafo de leis (KAG)…", "rag": "Pesquisando leis e jurisprudência (RAG)…",
+                "llm": "Respondendo só com o modelo, sem pesquisa…"}[modo],
+            2: "Redigindo a minuta…",
+            3: "Revisando o parecer…",
         }
-    except Exception as erro:
-        estados = [("erro" if e == "ativo" else e) for e in estados]
-        andamento.html(html_andamento(estados, rotulo="Interrompido"))
-        with area_avisos:
-            texto_erro = str(erro)
-            if "invalid_api_key" in texto_erro or "401" in texto_erro:
-                texto_erro = "A OpenAI recusou a chave configurada (erro 401). Confira o OPENAI_API_KEY."
-            aviso("erro", "A análise não foi concluída", texto_erro)
-            st.html(tabela_guardrails(guardrails.REGISTRO))
-    if st.session_state.get("resultado"):
+        andamento.html(html_andamento(estados, {0: "Verificações aprovadas", 1: em_andamento[1]}, rotulo))
+
+        def ao_concluir_tarefa(_saida, estados=estados, em_andamento=em_andamento, rotulo=rotulo):
+            estados_feitos = sum(1 for e in estados[1:4] if e == "ok") + 1
+            estados[estados_feitos] = "ok"
+            detalhes = {0: "Verificações aprovadas"}
+            for k in range(1, estados_feitos + 1):
+                detalhes[k] = "Concluído"
+            if estados_feitos < 3:
+                estados[estados_feitos + 1] = "ativo"
+                detalhes[estados_feitos + 1] = em_andamento[estados_feitos + 1]
+            else:
+                estados[4] = "ativo"
+                detalhes[4] = "Aguardando sua revisão"
+            andamento.html(html_andamento(estados, detalhes, rotulo))
+
+        inicio = datetime.now()
+        try:
+            equipe, _ = montar_equipe(pergunta.strip(), modelo.strip(), temperatura, ao_concluir_tarefa, modo=modo,
+                                      decisao=decisao_entrada)
+            resultado = equipe.kickoff()
+            saidas = [t.raw for t in resultado.tasks_output]
+            PASTA_PARECERES.mkdir(exist_ok=True)
+            arquivo = PASTA_PARECERES / nome_arquivo(f"{modo} {pergunta}")
+            arquivo.write_text(resultado.raw, encoding="utf-8")
+            uso = getattr(resultado, "token_usage", None)
+            resultados[modo] = {
+                "pergunta": pergunta.strip(),
+                "modelo": modelo.strip(),
+                "modo": modo,
+                "camada": decisao_entrada,
+                "artigos_grafo": len(set(kag.CONSULTADOS)),
+                "final": resultado.raw,
+                "fundamentacao": saidas[0] if len(saidas) > 0 else "",
+                "minuta": saidas[1] if len(saidas) > 1 else "",
+                "fontes": list(ferramentas.FONTES),
+                "registro": list(guardrails.REGISTRO),
+                "arquivo": arquivo.name,
+                "tokens": getattr(uso, "total_tokens", None),
+                "duracao_s": (datetime.now() - inicio).total_seconds(),
+                "gerado_em": f"{datetime.now():%d/%m/%Y %H:%M}",
+                "decisao": None,
+            }
+            feitos.append(modo)
+        except Exception as erro:
+            estados = [("erro" if e == "ativo" else e) for e in estados]
+            andamento.html(html_andamento(estados, rotulo=f"{MODOS[modo]} · interrompido"))
+            with area_avisos:
+                texto_erro = str(erro)
+                if "invalid_api_key" in texto_erro or "401" in texto_erro:
+                    texto_erro = "A OpenAI recusou a chave configurada (erro 401). Confira o OPENAI_API_KEY."
+                aviso("erro", f"O modo {MODOS[modo]} não foi concluído", texto_erro)
+    if feitos:
+        st.session_state["ver"] = feitos[-1] if len(modos) == 1 else "comparar"
         st.rerun()
 
-# ---------------------------------------------------------------- resultado
+
+if pedido:
+    executar(pedido)
+
+
+# ---------------------------------------------------------------- resultados
+def resumo_modo(x):
+    registro = x["registro"]
+    k2 = next((y["mensagem"] for y in registro if y["codigo"] == "K2"), "")
+    s1 = next((y["mensagem"] for y in registro if y["codigo"] == "S1"), "")
+    if x["modo"] == "kag":
+        conferencia = k2 or "Sem conferência registrada"
+    elif x["modo"] == "rag":
+        conferencia = s1 or "Sem conferência registrada"
+    else:
+        conferencia = "Sem pesquisa: artigos não conferidos"
+    minutos = x.get("duracao_s", 0) / 60
+    chips = [
+        f"{minutos:.1f} min".replace(".", ","),
+        f"{formatar_tokens(x['tokens'])} tokens",
+        f"{len(x['fontes'])} fontes",
+    ]
+    if x["modo"] == "kag":
+        chips.append(f"{x.get('artigos_grafo', 0)} artigos no grafo")
+    return (
+        '<div class="pb-cmp-topo">'
+        f'<p class="pb-eyebrow">{esc(MODOS[x["modo"]])}</p>'
+        f'<div class="pb-dec-meta">{"".join(f"<span>{esc(c)}</span>" for c in chips)}</div>'
+        f'<p class="pb-dec-sub" style="margin-top:8px">{esc(conferencia)}</p></div>'
+    )
+
+
+atuais = {m: x for m, x in resultados.items() if x["pergunta"] == pergunta.strip()} or resultados
+if len(atuais) >= 2:
+    st.write("")
+    st.divider()
+    st.html('<p class="pb-eyebrow">Comparação lado a lado</p>'
+            '<h1 class="pb-h1" style="font-size:40px">Mesma consulta, modos diferentes</h1>'
+            f'<p class="pb-muted" style="max-width:860px">{esc(next(iter(atuais.values()))["pergunta"])}</p>')
+    ordem = [m for m in MODOS if m in atuais]
+    for coluna, m in zip(st.columns(len(ordem), gap="medium"), ordem):
+        with coluna:
+            st.html(resumo_modo(atuais[m]))
+            with st.container(height=560, key=f"papel-cmp-{m}"):
+                st.markdown(atuais[m]["final"])
+            if st.button("Ver detalhes deste parecer", key=f"ver-{m}", use_container_width=True):
+                st.session_state["ver"] = m
+                st.rerun()
+
+ver = st.session_state.get("ver")
+if ver not in atuais:
+    ver = next(reversed(atuais), None) if atuais else None
+r = atuais.get(ver) if ver else None
+if r and len(atuais) >= 2 and st.session_state.get("ver") == "comparar":
+    r = None  # na comparação, os detalhes abrem pelo botão de cada coluna
+
 if r:
     st.write("")
     st.divider()
     situacao = {None: "aguardando revisão", "aprovado": "aprovado", "devolvido": "devolvido para ajuste"}[r["decisao"]]
     titulo, acoes = st.columns([1.6, 1], vertical_alignment="bottom")
     titulo.html(
-        f'<p class="pb-eyebrow">Parecer · {situacao}</p>'
+        f'<p class="pb-eyebrow">Parecer · {esc(MODOS[r["modo"]])} · {situacao}</p>'
         '<h1 class="pb-h1" style="font-size:42px">Parecer da consulta</h1>'
         f'<p class="pb-muted" style="max-width:760px">{esc(r["pergunta"])}</p>'
         f'<p class="pb-muted" style="font-size:13px;margin-top:6px">Gerado em {esc(r.get("gerado_em", ""))}'
@@ -547,15 +786,17 @@ if r:
     with acoes:
         a1, a2, a3 = st.columns(3, gap="small")
         a1.download_button("Baixar .md", r["final"], file_name=r["arquivo"], mime="text/markdown",
-                           use_container_width=True)
+                           use_container_width=True, key=f"baixar-{r['modo']}")
         if r["decisao"] is None:
             with a2.container(key="devolver"):
-                if st.button("Devolver", use_container_width=True, help="Devolver para ajuste"):
+                if st.button("Devolver", use_container_width=True, help="Devolver para ajuste",
+                             key=f"devolver-{r['modo']}"):
                     r["decisao"] = "devolvido"
                     r["registro"].append(
                         {"codigo": "H1", "mensagem": "Parecer devolvido pelo revisor humano.", "situacao": "alerta"})
                     st.rerun()
-            if a3.button("Aprovar ✓", type="primary", use_container_width=True, help="Aprovar parecer"):
+            if a3.button("Aprovar ✓", type="primary", use_container_width=True, help="Aprovar parecer",
+                         key=f"aprovar-{r['modo']}"):
                 r["decisao"] = "aprovado"
                 r["registro"].append({"codigo": "H1", "mensagem": "Parecer aprovado por revisão humana.",
                                       "situacao": "ok"})
@@ -588,7 +829,7 @@ if r:
 
     topo_papel = (f'<div class="pb-papel-topo"><span>{{rotulo}}</span>'
                   f'<img src="{imagem_base64("probitas-icone-p.png")}" alt=""></div>')
-    abas = st.tabs(["Parecer final", "Fundamentação", "Minuta", "Guardrails", "Fontes"])
+    abas = st.tabs(["Parecer final", "Decisão", "Fundamentação", "Minuta", "Guardrails", "Fontes"])
     with abas[0]:
         papel, lateral = st.columns([1.75, 1], gap="large")
         with papel.container(key="papel-final"):
@@ -606,16 +847,21 @@ if r:
                        if len(r["fontes"]) > 3 else ""))
             st.caption(f"Cópia salva em: pareceres/{r['arquivo']}")
     with abas[1]:
+        if r.get("camada"):
+            st.html(html_decisao(r["camada"]))
+        else:
+            st.info("A camada de decisão não respondeu nesta consulta; seguiu só com os guardrails E1 a E3.")
+    with abas[2]:
         with st.container(key="papel-fundamentacao"):
             st.html(topo_papel.format(rotulo="Fundamentação · Agente Consultor"))
             st.markdown(r["fundamentacao"])
-    with abas[2]:
+    with abas[3]:
         with st.container(key="papel-minuta"):
             st.html(topo_papel.format(rotulo="Minuta · Agente Documentador"))
             st.markdown(r["minuta"])
-    with abas[3]:
-        st.html(tabela_guardrails(r["registro"]))
     with abas[4]:
+        st.html(tabela_guardrails(r["registro"]))
+    with abas[5]:
         if r["fontes"]:
             st.html("".join(cartao_fonte(f) for f in r["fontes"]))
         else:
