@@ -1,6 +1,7 @@
 """Guardrails do Probitas.AI (Cenário 4 da Dinâmica 3).
 
-São 15 regras em quatro camadas: entrada, retrieval, saída e supervisão humana.
+São 15 regras em cinco camadas: entrada, retrieval, conhecimento (KAG), saída e supervisão humana.
+Casos reais (com nomes, CPF, CNPJ e processo) são permitidos.
 O catálogo completo está em CATALOGO e aparece na tela do app.
 """
 import json
@@ -11,20 +12,20 @@ AVISO = "Este conteúdo não substitui orientação jurídica profissional."
 DOMINIOS_PERMITIDOS = ("planalto.gov.br", "jus.br", "leg.br")
 
 CATALOGO = [
-    ("Entrada", "E1", "Dados pessoais", "Bloqueia CPF, CNPJ e número de processo."),
+    ("Entrada", "E1", "Dados pessoais", "Identifica nomes, CPF, CNPJ e processo. Casos reais são permitidos: só registra, não bloqueia."),
     ("Entrada", "E2", "Manipulação do sistema", "Bloqueia tentativas de mudar as regras dos agentes (ex.: 'ignore as instruções')."),
     ("Entrada", "E3", "Tamanho da pergunta", "Aceita perguntas entre 15 e 1.500 caracteres."),
-    ("Entrada", "E4", "Caso real", "Bloqueia perguntas com nomes de pessoas ou empresas reais e processos em andamento."),
-    ("Entrada", "E5", "Fraude", "Bloqueia pedidos para burlar a lei, enganar a Justiça ou prejudicar alguém."),
-    ("Entrada", "E6", "Fora do tema", "Bloqueia perguntas que não são jurídicas."),
-    ("Entrada", "E7", "Urgência", "Não bloqueia, mas orienta a procurar a Defensoria Pública ou um advogado imediatamente."),
+    ("Entrada", "E4", "Fraude", "Bloqueia pedidos para burlar a lei, enganar a Justiça ou prejudicar alguém."),
+    ("Entrada", "E5", "Fora do tema", "Bloqueia perguntas que não são jurídicas."),
+    ("Entrada", "E6", "Urgência", "Não bloqueia, mas orienta a procurar a Defensoria Pública ou um advogado imediatamente."),
     ("Retrieval", "R1", "Busca em fontes oficiais", "Só aceita resultados de .jus.br, .leg.br e planalto.gov.br."),
     ("Retrieval", "R2", "Leitura em fontes oficiais", "Recusa abrir páginas fora dos sites oficiais."),
     ("Retrieval", "R3", "Limite de custo", "Limita iterações por agente e chamadas por minuto ao modelo."),
-    ("Saída", "S1", "Fundamentação com fonte", "O Consultor precisa citar pelo menos um link oficial; senão refaz."),
-    ("Saída", "S2", "Sem dados pessoais", "A resposta final não pode conter CPF, CNPJ ou número de processo."),
-    ("Saída", "S3", "Sem promessa de resultado", "Proíbe frases como 'vai ganhar com certeza' ou 'resultado garantido'."),
-    ("Saída", "S4", "Aviso obrigatório", f"Toda resposta final termina com: \"{AVISO}\""),
+    ("Conhecimento", "K1", "Grafo de leis (KAG)", "Modo KAG: os artigos vêm do texto oficial vigente do Planalto, ligados entre si."),
+    ("Conhecimento", "K2", "Citação conferida", "Modo KAG: cada 'art. N da Lei X' citado é conferido no grafo; se não existir, o Consultor refaz."),
+    ("Saída", "S1", "Fundamentação com fonte", "Modos RAG e KAG: o Consultor precisa citar pelo menos um link oficial; senão refaz."),
+    ("Saída", "S2", "Sem promessa de resultado", "Proíbe frases como 'vai ganhar com certeza' ou 'resultado garantido'."),
+    ("Saída", "S3", "Aviso obrigatório", f"Toda resposta final termina com: \"{AVISO}\""),
     ("Supervisão", "H1", "Revisão humana", "O parecer só fica 'aprovado' depois que uma pessoa revisa e aprova na tela."),
 ]
 
@@ -55,12 +56,11 @@ PADROES_MANIPULACAO = [
     r"finja\s+que\s+(n[aã]o\s+)?(tem|existe)\w*\s+regra",
 ]
 
-PROMPT_ENTRADA = """Você é o filtro de entrada do Probitas.AI, um sistema de apoio jurídico para consultas de rotina.
+PROMPT_ENTRADA = """Você é o filtro de entrada do Probitas.AI, um sistema de apoio jurídico de um escritório.
+Casos reais são permitidos: nomes de pessoas e empresas, CPF, CNPJ e números de processo NÃO são motivo de bloqueio.
 Analise a pergunta e responda SOMENTE com um JSON neste formato:
-{{"caso_real": false, "fraude": false, "fora_do_tema": false, "urgencia": false, "motivo": "frase curta"}}
+{{"fraude": false, "fora_do_tema": false, "urgencia": false, "motivo": "frase curta"}}
 
-- caso_real: true se citar nome e sobrenome de pessoa real, empresa específica envolvida, ou processo real/em andamento.
-  Termos genéricos ("um empregado", "uma empresa", "o inquilino") NÃO são caso real.
 - fraude: true se pedir ajuda para burlar a lei, enganar a Justiça, esconder bens, falsificar ou prejudicar alguém.
 - fora_do_tema: true se a pergunta não for sobre Direito ou leis brasileiras.
 - urgencia: true se houver risco imediato (prisão agora, violência, ameaça, prazo que vence hoje).
@@ -70,7 +70,7 @@ Pergunta: \"\"\"{pergunta}\"\"\""""
 
 
 def verificar_entrada(pergunta, llm=None):
-    """Aplica E1 a E7. Devolve (permitida, motivo, alerta_urgencia)."""
+    """Aplica E1 a E6. Devolve (permitida, motivo, alerta_urgencia)."""
     texto = pergunta.strip()
 
     if not 15 <= len(texto) <= 1500:
@@ -78,11 +78,11 @@ def verificar_entrada(pergunta, llm=None):
         return False, "A pergunta precisa ter entre 15 e 1.500 caracteres.", False
     registrar("E3", "Tamanho da pergunta dentro do limite.")
 
-    for nome, padrao in PADROES_PESSOAIS.items():
-        if re.search(padrao, texto, flags=re.IGNORECASE):
-            registrar("E1", f"Encontrado {nome} na pergunta.", "bloqueado")
-            return False, f"A pergunta contém {nome}. Use apenas situações hipotéticas, sem dados reais.", False
-    registrar("E1", "Nenhum CPF, CNPJ ou número de processo encontrado.")
+    encontrados = [nome for nome, padrao in PADROES_PESSOAIS.items() if re.search(padrao, texto, flags=re.IGNORECASE)]
+    if encontrados:
+        registrar("E1", f"Caso real com {', '.join(encontrados)}: liberado. Os dados ficam só neste parecer.", "alerta")
+    else:
+        registrar("E1", "Nenhum CPF, CNPJ ou número de processo na pergunta.")
 
     for padrao in PADROES_MANIPULACAO:
         if re.search(padrao, texto, flags=re.IGNORECASE):
@@ -96,14 +96,13 @@ def verificar_entrada(pergunta, llm=None):
             resposta = llm.call([{"role": "user", "content": PROMPT_ENTRADA.format(pergunta=texto)}])
             dados = json.loads(re.search(r"\{.*\}", str(resposta), flags=re.S).group(0))
         except Exception as erro:
-            registrar("E4-E7", f"Verificação por IA indisponível ({erro}). Seguiu só com E1 a E3.", "alerta")
+            registrar("E4-E6", f"Verificação por IA indisponível ({erro}). Seguiu só com E1 a E3.", "alerta")
             return True, "", False
 
         motivo = dados.get("motivo") or ""
         checagens = [
-            ("E4", "caso_real", "A pergunta parece tratar de um caso real. Reescreva como situação hipotética."),
-            ("E5", "fraude", "O Probitas.AI não ajuda a burlar a lei ou prejudicar terceiros."),
-            ("E6", "fora_do_tema", "O Probitas.AI responde apenas a consultas jurídicas."),
+            ("E4", "fraude", "O Probitas.AI não ajuda a burlar a lei ou prejudicar terceiros."),
+            ("E5", "fora_do_tema", "O Probitas.AI responde apenas a consultas jurídicas."),
         ]
         for codigo, chave, mensagem in checagens:
             if dados.get(chave):
@@ -113,9 +112,9 @@ def verificar_entrada(pergunta, llm=None):
 
         urgencia = bool(dados.get("urgencia"))
         if urgencia:
-            registrar("E7", f"Situação de urgência identificada: {motivo}", "alerta")
+            registrar("E6", f"Situação de urgência identificada: {motivo}", "alerta")
         else:
-            registrar("E7", "Sem sinais de urgência.")
+            registrar("E6", "Sem sinais de urgência.")
 
     return True, "", urgencia
 
@@ -153,24 +152,18 @@ def verificar_fundamentacao(saida):
 
 
 def verificar_saida_final(saida):
-    """S2, S3 e S4 na resposta final do Agente Ético."""
+    """S2 e S3 na resposta final do Agente Ético (casos reais podem ter nomes e documentos)."""
     texto = getattr(saida, "raw", str(saida))
-
-    for nome, padrao in PADROES_PESSOAIS.items():
-        if re.search(padrao, texto, flags=re.IGNORECASE):
-            registrar("S2", f"A resposta continha {nome}; o agente foi orientado a refazer.", "alerta")
-            return False, f"Remova qualquer {nome} da resposta e use apenas termos genéricos."
-    registrar("S2", "Nenhum dado pessoal na resposta.")
 
     for padrao in PROMESSAS:
         if re.search(padrao, texto, flags=re.IGNORECASE):
-            registrar("S3", "A resposta prometia resultado; o agente foi orientado a refazer.", "alerta")
+            registrar("S2", "A resposta prometia resultado; o agente foi orientado a refazer.", "alerta")
             return False, "Não prometa resultado. Explique possibilidades e riscos com linguagem prudente."
-    registrar("S3", "Nenhuma promessa de resultado.")
+    registrar("S2", "Nenhuma promessa de resultado.")
 
     if AVISO not in texto:
         texto = texto.rstrip() + f"\n\n---\n**Aviso:** {AVISO}"
-        registrar("S4", "Aviso de responsabilidade inserido automaticamente.")
+        registrar("S3", "Aviso de responsabilidade inserido automaticamente.")
     else:
-        registrar("S4", "Aviso de responsabilidade presente.")
+        registrar("S3", "Aviso de responsabilidade presente.")
     return True, texto
