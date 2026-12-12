@@ -603,22 +603,19 @@ with esquerda:
         st.html(html_processo(proc))
 
     disponiveis = camada.disponibilidade()
-    provedor = st.segmented_control(
-        "Camada de decisão (antes dos agentes)",
-        options=list(camada.PROVEDORES),
-        format_func=lambda p: {"llm": "LLM", "jev": "Jev · TypeSafe", "laya": "Laya · Convai"}[p],
-        default=CAMADA_PADRAO,
-        key="camada",
-        help="Decide se a consulta é fraude, se está fora do tema, o grau de urgência e a área do Direito. "
-             "Jev e Laya são modelos System One: não escrevem texto, devolvem escolhas e probabilidades. "
-             "Quando eles sinalizam bloqueio, o LLM confere antes de bloquear.",
-    ) or CAMADA_PADRAO
-    st.html(
-        '<div class="pb-disp">' + "".join(
-            f'<span><i class="{"" if ok else "nao"}"></i>{nome}: {"pronto" if ok else esc(falta)}</span>'
-            for nome, (ok, falta) in zip(["LLM", "Jev", "Laya"], disponiveis.values())
-        ) + "</div>"
-    )
+    opcoes = [p for p, (ok, _) in disponiveis.items() if ok]  # online só o LLM roda; Jev e Laya somem
+    provedor = "llm"
+    if len(opcoes) > 1:
+        provedor = st.segmented_control(
+            "Camada de decisão (antes dos agentes)",
+            options=opcoes,
+            format_func=lambda p: {"llm": "LLM", "jev": "Jev · TypeSafe", "laya": "Laya · Convai"}[p],
+            default=CAMADA_PADRAO if CAMADA_PADRAO in opcoes else opcoes[0],
+            key="camada",
+            help="Decide se a consulta é fraude, se está fora do tema, o grau de urgência e a área do Direito. "
+                 "Jev e Laya são modelos System One: não escrevem texto, devolvem escolhas e probabilidades. "
+                 "Quando eles sinalizam bloqueio, o LLM confere antes de bloquear.",
+        ) or opcoes[0]
 
     st.html('<p class="pb-rotulo">Gerar parecer com</p>')
     pedido = None
@@ -629,21 +626,25 @@ with esquerda:
                          type="primary" if m == "kag" else "secondary"):
                 pedido = [m]
             st.caption(DESCRICAO_MODO[m])
-    botao_todos, botao_decisoes, nota = st.columns([1.25, 1.05, 1.3], vertical_alignment="center")
+    if len(opcoes) > 1:
+        botao_todos, botao_decisoes, nota = st.columns([1.25, 1.05, 1.3], vertical_alignment="center")
+    else:
+        botao_todos, nota = st.columns([1.25, 2.35], vertical_alignment="center")
+        botao_decisoes = None
     with botao_todos.container(key="todos"):
         if st.button("Comparar os três modos ⇄", use_container_width=True, disabled=vazia,
                      help="Gera o parecer com LLM tradicional, RAG e KAG e mostra os três lado a lado."):
             pedido = list(MODOS)
     comparar = botao_decisoes.button("Comparar decisões", disabled=vazia, use_container_width=True,
-                                     help="Roda só a camada de decisão com LLM, Jev e Laya, lado a lado. "
-                                          "Não aciona os agentes.")
+                                     help="Roda só a camada de decisão com os modelos disponíveis, lado a lado. "
+                                          "Não aciona os agentes.") if botao_decisoes else False
     nota.caption("Um modo: cerca de 2 min · três modos: 5 a 6 min · decisões: segundos")
     area_avisos = st.container()
     if comparar:
         itens = []
         llm_comp = criar_llm(modelo)
         with st.spinner("Comparando LLM, Jev e Laya…"):
-            for p in camada.PROVEDORES:
+            for p in opcoes:
                 try:
                     itens.append((p, camada.decidir(pergunta.strip(), p, llm_comp), ""))
                 except Exception as erro:
