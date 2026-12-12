@@ -1,0 +1,7 @@
+crewai==1.15.52
+streamlit==1.68.0
+python-dotenv
+ddgs
+beautifulsoup4
+requests
+pandas
