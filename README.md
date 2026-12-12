@@ -57,4 +57,9 @@ streamlit run app.py
 
 Crie um arquivo `.env` com `OPENAI_API_KEY=...`. Publicado na Streamlit Community Cloud, o app exige os secrets `OPENAI_API_KEY` e `SENHA_APP`.
 
+## Segurança e direitos
+
+- Nenhuma chave ou senha está neste repositório. A chave da OpenAI e a senha do app ficam no arquivo `.env` local (fora do Git, ver `.gitignore`) e nos secrets do Streamlit Cloud.
+- **Todos os direitos reservados** (ver `LICENSE`). O código está público só para consulta e avaliação; copiar, modificar, distribuir ou usar o código, a marca Probitas.AI ou a identidade visual exige autorização prévia e por escrito do autor.
+
 > Este conteúdo não substitui orientação jurídica profissional.
