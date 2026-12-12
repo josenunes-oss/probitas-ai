@@ -1,0 +1,14 @@
+# Segredos: nunca vao para o GitHub (chaves ficam no .env local e nos secrets do Streamlit)
+.env
+.env.*
+.streamlit/secrets.toml
+
+# Arquivos gerados
+__pycache__/
+pareceres/
+conhecimento/
+
+# Pastas locais
+.vscode/
+Apresentacao/
+versao anterior/
